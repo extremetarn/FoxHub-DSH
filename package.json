@@ -1,0 +1,17 @@
+{
+  "name": "@local/foxhub-host",
+  "version": "1.0.0",
+  "description": "FoxHub desktop session adapter for DeepSeek Harness",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": "github:extremetarn/FoxHub-DSH",
+  "scripts": {
+    "test": "node --test tests/unit.test.mjs",
+    "test:integration": "node --test tests/integration.mjs"
+  },
+  "exports": { ".": "./index.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
+  "engines": { "dsh": "^0.3.0-rc.1" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "files": ["index.js", "lib", "cordis.patch.yml", "locale", "icon.svg", "README.md", "manage.mjs"]
+}

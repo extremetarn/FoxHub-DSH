@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FoxHub session adapter",
+    "description": "List workspaces, create and wake bound sessions, exchange files and recall local history. Link an existing card first. Messages require explicit acknowledgement."
+  }
+}

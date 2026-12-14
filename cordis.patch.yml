@@ -1,0 +1,8 @@
+- insert:
+    - id: foxhub-host
+      name: '@local/foxhub-host'
+      config:
+        url: http://127.0.0.1:43132
+        slot: desktop
+        legacy: false
+        historyLimit: 300
