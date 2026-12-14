@@ -34,6 +34,7 @@ function host() {
     }},
     sessionController:{
       async list(){return {items:work.sessionIds.map(sessionId=>({sessionId,
+        blank:!agents.get(sessionId)?.events.some(e=>e.type==='turn/start'),
         projections:{values:{title:'Title '+sessionId}},origin:sessionId==='child'?'subagent':'user'}))}},
       async create({workspaceId,sessionId,cwd}){
         assert.ok(!agents.has(sessionId))
@@ -137,19 +138,56 @@ test('real host queue, workspace discovery, create retries and archived targets'
   assert.equal(f.agents.size,2)
   const {groups} = await f.call('status',{},session_id)
   assert.equal(groups[0].project.session_id,session_id)
-  await f.send(group,'start')
-  await f.bridge.receive(true)
   const a = f.agents.get(session_id)
   assert.equal(a.events.length,1)
-  assert.equal(a.events[0].data.inserted[0].source.form,'relay')
-  f.bridge.seen.clear()
+  assert.match(a.events[0].data.inserted[0].content[0].text,/仅在本地回复/)
+  assert.equal(f.db.prepare('SELECT count(*) n FROM messages').get().n,0)
+  f.bridge.initialized.clear()
   await f.bridge.receive(true)
   assert.equal(a.events.length,1)
+  await f.send(group,'start')
+  await f.bridge.receive(true)
+  assert.equal(a.events.length,2)
+  assert.equal(a.events[1].data.inserted[0].source.form,'relay')
+  assert.match(a.events[1].data.inserted[0].content[0].text,/"body":"start"/)
+  f.bridge.seen.clear()
+  await f.bridge.receive(true)
+  assert.equal(a.events.length,2)
   f.ctx.workspaceRegistry.archivedSessionIds.push(session_id)
   await f.send(group,'do not wake')
   await f.bridge.receive(true)
-  assert.equal(a.events.length,1)
+  assert.equal(a.events.length,2)
   assert.equal((await f.client.call('inbox')).messages.length,2)
+})
+test('recover a bound blank session once without touching existing or active conversations',async t=>{
+  const f = await setup(t)
+  const list = await f.catalog()
+  await f.bind(list,'existing')
+  await f.bind(list,'new')
+  const {task} = await f.client.call('project-task')
+  const result = await f.desktop.project(task)
+  await f.client.call('project-result',{task_id:task.task_id,...result})
+  const a = f.agents.get(result.session_id)
+  assert.equal(a.events.length,0)
+  await f.bridge.receive(true)
+  assert.equal(a.events.length,1)
+  assert.equal(f.agents.get('first').events.length,0)
+  a.events.splice(0,1,{type:'turn/start'})
+  f.bridge.initialized.clear()
+  await f.bridge.receive(true)
+  assert.equal(a.events.length,1)
+  assert.equal(f.db.prepare('SELECT count(*) n FROM messages').get().n,0)
+})
+test('no first turn if the binding was withdrawn before admission',async t=>{
+  const f = await setup(t)
+  const group = await f.bind(await f.catalog(),'new')
+  const original = f.ctx.sessionController.resolveAgent
+  f.ctx.sessionController.resolveAgent = async id=>{
+    await f.api('/panel-members',{group_id:group,revision:1,ids:[]})
+    return original(id)
+  }
+  await f.bridge.nextTask()
+  assert.equal([...f.agents.values()].flatMap(a=>a.events).length,0)
 })
 test('binding isolation, read before ACK, history, scoped files and reply replay',{timeout:16000},async t=>{
   const f = await setup(t)

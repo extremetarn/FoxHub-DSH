@@ -1,6 +1,6 @@
 {
   "name": "@local/foxhub-host",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "FoxHub desktop session adapter for DeepSeek Harness",
   "type": "module",
   "private": true,
