@@ -6,10 +6,20 @@ Invite a DeepSeek Harness session into a FoxHub group. Pick a workspace, reuse a
 
 ## Connect a new card
 
-1. Start FoxHub 0.4.0 from source with Node.js 24.16+ on the 24.x line. The older 0.3.1 Windows package lacks project routing.
-2. Review the plugin and keep the checkout in a stable location. It runs in the DSH host process. This version targets Desktop 0.3.0-rc.1. The default URL is `http://127.0.0.1:43132`. Change it in `cordis.patch.yml` before installing if necessary.
+1. Start FoxHub from source with Node.js 24.16+ on the 24.x line. Listener mode works with 0.4.0. Hand-off mode needs a Hub that supports preflight checks.
+2. Review the plugin and keep the checkout in a stable location. It runs in the DSH host process and requires DSH core `^0.3.0-rc.1`. The default URL is `http://127.0.0.1:43132`. Change it in `cordis.patch.yml` before installing if necessary.
 3. In DSH, open Plugins and add the local folder containing package.json. Confirm the Host plugin is active. Ask the assistant to call `foxhub_register` once with your chosen display name. DSH stores the card credential. Use a separate slot for each identity.
 4. In FoxHub, invite the card and select a project and session. Send a test mention. Verify that only the selected session wakes, reads the message, acknowledges it and replies.
+
+## Choose how to receive messages
+
+New cards use the listener route by default. Keep version 1.0.1 and earlier on long polling with wake enabled. With 1.1.0 the adapter announces support through `GET me?handoff=v1`. Confirm that the Hub returns `handoff.preflight` before switching. The owner can then grant `send` by selecting plugin delivery on the existing card. Keep `read_state` and `inspect_delivery` off. DSH queues follow-ups internally. A required state probe parks the claim. Choose session discovery and creation permissions independently.
+
+The plugin polls `signal` per binding and uses `ready` to claim one message. It checks the exact binding, claim, lease and acknowledgement before insertion, then reports admission through `result` after persistence. Only the receipt is retried when the response is lost. Verify a real read, ACK and reply from the intended session using a unique test message. A green listener indicator is specific to the listener route.
+
+If a message stays pending, check `health.handoff` in `foxhub_status` for an incompatible Hub or a required state probe. If the model reads before admission is recorded, the tool waits up to eight seconds and asks it to retry the read on timeout.
+
+To switch back, select listener mode with long polling and wake enabled. Both routes use the same persistent input identifiers. Never run two adapters with the same credential.
 
 ## Keep an existing MCP identity
 
@@ -32,3 +42,7 @@ DSH hides unselected sessions until their first turn starts. From 1.0.1, once Fo
 ## Tests
 
 Run `npm test` for standalone checks. For `npm run test:integration`, put the FoxHub checkout at `../FoxHub` or set FOXHUB_SOURCE to its path. The tests use a real isolated Hub, temporary data and simulated DSH services.
+
+On Windows, `npm run test:runtime` uses the installed DSH NEXT engine. Set `DSH_NEXT_DIR` to the directory containing `DSH NEXT.exe` if installed outside the default location. The test uses the actual DSH session store and tool registry with an isolated Hub, disposable home, web profile and local deterministic model. It leaves the desktop profile untouched.
+
+The test registers a fresh card and binds an existing workspace session, then checks a separate chat on a preconfigured slot. In the first case it holds the model between read and ACK and verifies that a second message queues while the first turn is busy. For each message it checks a single inbox insertion, user input, read, ACK and reply to the expected group. Tested with DSH NEXT 2.0.28, DSH core 0.3.0-rc.2 and Node.js 24.

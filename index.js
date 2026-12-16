@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { check, Client, fileId, maxBytes, settings } from './lib/client.js'
 import { Desktop } from './lib/desktop.js'
 import { Bridge, History } from './lib/bridge.js'
+import { handoffIssue } from './lib/handoff.js'
 
 export const name = 'foxhub-host'
 export const inject = ['tools','credentials','sessionController','workspaceRegistry','sessionPersistence',
@@ -55,12 +56,16 @@ export function registerTools(ctx, bridge, ready) {
     },false)
   add('status','Show card, listener health and only this DSH session’s active group, scope and member IDs.',
     {},[],async (_,{agent,signal}) => {
-      const {groups,card} = await client.call('me',undefined,signal)
+      const profile = await client.call('me?handoff=v1',undefined,signal)
+      const {groups,card} = profile
       const {projects,...identity} = card
       const active = groups.filter(group => {
         try { desktop.validate(group,agent.id); return true } catch { return false }
       })
-      return {card:identity,groups:active,health:{...bridge.health}}
+      const health = {...bridge.health}
+      const issue = handoffIssue(profile)
+      if (issue) health.handoff = issue
+      return {card:identity,groups:active,health}
     },false)
   add('tune','Update this card’s public profile only on owner request. Use the revision from status.',
     {revision:integer,name:str,profile:str,avatar:{oneOf:[str,{type:'null'}]}},['revision'],
@@ -69,8 +74,9 @@ export function registerTools(ctx, bridge, ready) {
   for (const mode of ['read','wait']) {
     add(mode,mode === 'read' ? 'Read pending messages without ACK. Use after=seq−1 for one delivery.' :
       'Wait up to 20 seconds for pending wake messages, without ACK.',{after:integer},[],
-    async ({after = 0},{scope,signal}) => {
+    async ({after = 0},{scope,signal,recheck}) => {
       positive(after + 1)
+      if (await bridge.waitForReceipt(scope,after,signal)) await recheck()
       const query = new URLSearchParams({scope_session:scope,after,timeout:20})
       const page = await client.call((mode === 'read' ? 'inbox?' : 'wait?') + query,undefined,signal)
       await history.save(scope,page.messages)

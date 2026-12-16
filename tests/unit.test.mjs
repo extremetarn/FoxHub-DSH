@@ -51,6 +51,14 @@ test('bounded cache serializes concurrent appends, deduplicates, and isolates sc
   assert.deepEqual(await new History(dir,0).rows('one'),[])
 })
 
+test('project-only discovery never queries local session titles or identifiers',async ()=>{
+  const workspace={id:'a',title:'Work',get sessionIds(){assert.fail('sessions requested')}}
+  const ctx={workspaceRegistry:{list:()=>[workspace]},sessionController:{list(){assert.fail('titles requested')}}}
+  const desktop=new Desktop(ctx,settings(),new AbortController().signal)
+  assert.deepEqual(await desktop.project({type:'list_projects',include_sessions:false}),
+    {projects:[{project_id:'a',name:'Work',sessions:[]}]})
+})
+
 test('project allowlist, title projection, hidden sessions and workspace membership',async ()=>{
   const rows = [{id:'a',title:'Public',sessionIds:['s','old','child']},{id:'b',title:'Private',sessionIds:[]}]
   const ctx = {
